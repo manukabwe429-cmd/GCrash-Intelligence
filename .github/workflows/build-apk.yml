@@ -4,7 +4,7 @@ name: Build GCrash APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
   build:
@@ -22,42 +22,39 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
 
       - name: Extract Android project
         run: |
           mkdir -p source
           unzip -q GCrashAndroid.zip -d source
-          PROJECT_DIR=$(dirname "$(find source -type f -name settings.gradle.kts -print -quit)")
+          PROJECT_DIR=$(dirname "$(find source -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
+          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "source" ]; then
+            PROJECT_DIR=$(dirname "$(find source -name build.gradle -o -name build.gradle.kts | head -n 1)")
+          fi
           if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "." ]; then
-            echo "Gradle settings file not found!"
+            echo "Android Gradle project not found"
             exit 1
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          
-        - name: Fix Java Kotlin compatibility
-          run: |
-            cat > /tmp/fix-jvm.gradle <<'EOF'
-            allprojects {
-                tasks.withType(JavaCompile).configureEach {
-                    sourceCompatibility = '17'
-                    targetCompatibility = '17'
-                }
-                            tasks.configureEach { task ->
-                if (task.class.name.contains('KotlinCompile')) {
-                    task.kotlinOptions.jvmTarget = '17'
-                }
+      - name: Fix Java Kotlin compatibility
+        run: |
+          cat > /tmp/fix-jvm.gradle <<'EOF'
+          allprojects {
+            tasks.configureEach { task ->
+              if (task.hasProperty('kotlinOptions')) {
+                task.kotlinOptions.jvmTarget = '17'
+              }
+              if (task instanceof org.gradle.api.tasks.compile.JavaCompile) {
+                task.sourceCompatibility = '17'
+                task.targetCompatibility = '17'
+              }
             }
-            }
-            EOF
+          }
+          EOF
 
-        - name: Build debug APK 
-          run: gradle -I /tmp/fix-jvm.gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
-
-      
-
+      - name: Build debug APK
+        run: gradle -I /tmp/fix-jvm.gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
