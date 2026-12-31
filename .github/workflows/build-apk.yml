@@ -4,7 +4,8 @@ name: Build GCrash APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
@@ -27,15 +28,20 @@ jobs:
         run: |
           mkdir -p source
           unzip -q GCrashAndroid.zip -d source
-          PROJECT_DIR=$(dirname "$(find source -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
-          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "source" ]; then
-            PROJECT_DIR=$(dirname "$(find source -name build.gradle -o -name build.gradle.kts | head -n 1)")
+
+          PROJECT_DIR=$(dirname "$(find source \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)")
+
+          if [ -z "$PROJECT_DIR" ]; then
+            PROJECT_DIR=$(dirname "$(find source \( -name build.gradle -o -name build.gradle.kts \) | head -n 1)")
           fi
+
           if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "." ]; then
-            echo "Android Gradle project not found"
+            echo "Android project not found"
             exit 1
           fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project found: $PROJECT_DIR"
 
       - name: Fix Java Kotlin compatibility
         run: |
@@ -43,18 +49,19 @@ jobs:
           allprojects {
             tasks.configureEach { task ->
               if (task.hasProperty('kotlinOptions')) {
-                task.kotlinOptions.jvmTarget = '17'
+                task.kotlinOptions.jvmTarget = '1.8'
               }
               if (task instanceof org.gradle.api.tasks.compile.JavaCompile) {
-                task.sourceCompatibility = '17'
-                task.targetCompatibility = '17'
+                task.sourceCompatibility = '1.8'
+                task.targetCompatibility = '1.8'
               }
             }
           }
           EOF
 
       - name: Build debug APK
-        run: gradle -I /tmp/fix-jvm.gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
+        run: |
+          gradle -I /tmp/fix-jvm.gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
