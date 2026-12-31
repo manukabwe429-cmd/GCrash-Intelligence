@@ -53,7 +53,7 @@ jobs:
             }
             EOF
 
-        - name: Build debug APK
+        - name: Build debug APK 
           run: gradle -I /tmp/fix-jvm.gradle -p "$PROJECT_DIR" assembleDebug --no-daemon
 
       
